@@ -1,0 +1,1 @@
+The .rmd file shows the R markdown file tutorial on how to take COG (cluster of orthologous gene) categorisations as determined by eggNOG (https://github.com/eggnogdb/eggnog-mapper) functional annotation and organise the data to present as an alluvial plot. The .html file is a knitted example using data from my masters project on S. dysgalactiae.
