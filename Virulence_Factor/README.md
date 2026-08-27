@@ -1,1 +1,1 @@
-
+The .rmd file shows the R markdown file tutorial  on how to take the results from an ABRicate (https://github.com/tseemann/ABRICATE) virulence factor screen and combine them with metadata to present graphically. The .html file is a knitted example using data from my masters project on S. dysgalactiae.
