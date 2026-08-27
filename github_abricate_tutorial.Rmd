@@ -1,0 +1,102 @@
+---
+title: "Presenting_ABRicate_results"
+output: html_document
+date: "2025-10-01"
+author: "Cedar_Blazely"
+---
+
+```{r setup, include=FALSE}
+#Load the packages required for analysis 
+library(dplyr)
+library(ggplot2)
+library(tidyverse)
+library(ggrepel)
+library(ggalluvial)
+```
+
+
+Steps for merging the data and getting a simple graphical representation using a bar plot
+```{r cars}
+#Step 1: read the source files, in this case abricate.tsv is the output from running abricate on the dataset and subspecies_clades.csv is the dataset collated into inferred subspecies
+abricate <- read.delim("abricate.tsv")
+metadata <- read.csv("subspecies_clades.csv")
+#Step 2: transform the data into a single combined frame, done here by using the merge tool to align the separate data frames by a matching column, in this case the accession numbers.
+abricate_subspecies <- merge(abricate, metadata, all = TRUE,by.x = "X.FILE", by.y = "name")
+#Step 3: simplify the results to a simple presence/absence indicator, where if there is >0% presence the value is set to 1
+abricate_simple <- abricate_subspecies
+abricate_simple <- abricate_simple %>%
+  mutate(across(c(fbp54:spem),~ ifelse(. > 0, 1, 0))) 
+#Step 4: shift the data to long format where each instance of a virulence factor being present is its own row
+df_long <- abricate_simple %>%
+  pivot_longer(
+    c(fbp54:spem),      # All virulence factor columns
+    names_to = "VirulenceFactor",
+    values_to = "Presence"
+  ) %>%
+  filter(Presence == 1)     
+#Step 5: summarise the data for each virulence factors presence in each subspecies by grouping around the virulence factor and the subspecies ID
+df_summary <- df_long %>%
+  group_by(ID, VirulenceFactor) %>%
+  summarise(Count = n(), .groups = "drop")
+df_summary$ID <- gsub("Between","Nov2",df_summary$ID)
+df_summary$ID <- gsub("Group.L","Nov1",df_summary$ID)
+df_summary <- df_summary %>%
+  rename(Subspecies = ID)
+#Step 6: save the data for later use
+write.table(df_summary,file = "abricate_summary.tsv",sep = "\t",row.names = FALSE)
+#Step 7: simple bar plot to show the virulence factor presence
+ggplot(df_summary, aes(x = VirulenceFactor, y = Count, fill = Subspecies)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(y = "Virulence Factor Carriage", x = "Virulence Factors") +
+  scale_fill_brewer(palette = "Set2")+
+  theme_bw()+
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1)   # rotate labels for clarity
+  )
+#Step 8: use ggsave to save the most recently generated plot for later use
+ggsave("abricate_stacked.png",plot= last_plot())
+```
+Steps for generating more insightful plots by separating the data into a stacked bar plot
+
+
+```{r percentage bar}
+#Step 1: Import the end result from the previous steps
+abricate_summary <- read.delim("abricate_summary.tsv")
+#Step 2: make a dataframe with the total number of each subgroup to allow generation of relative prevalence
+totals <- data.frame(
+  Subspecies = c("SDSE","Nov1","SDSD","Nov2"),
+  Total = c(1362, 55, 179, 30)
+)
+#Step 3: merge the dataframes together using left_join to add the total for each subspecies and allow the abricate count to be transformed into a %
+abricate_summary_percent <- abricate_summary %>%
+  left_join(totals, by = "Subspecies") %>%
+  mutate(Percentage = (Count / Total) * 100)
+#Step 4: plot the data as a stacked bar chart with relative abundance and save the plot
+ggplot(abricate_summary_percent, aes(x = VirulenceFactor, y = Percentage, fill = Subspecies)) +
+  geom_bar(stat = "identity") +
+  ylab("Percentage of isolates with factor") +
+  scale_y_continuous(labels = scales::percent_format(scale = 1))+
+  geom_text_repel(aes(label = paste0(round(Percentage, 1), "%")),
+            position = position_stack(vjust =0), # puts text inside stacked bar
+            color = "black", size = 3) +
+  facet_wrap(~Subspecies, ncol=1)+
+  theme_bw()+
+  theme(
+    strip.text = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1)   # rotate labels for clarity
+  )
+ggsave("Virulence_factor_percent_numbers_facet.png",plot = last_plot())
+#Step 5: plot a version of the graph without floating %'s for each bar and save it
+ggplot(abricate_summary_percent, aes(x = VirulenceFactor, y = Percentage, fill = Subspecies)) +
+  geom_bar(stat = "identity") +
+  ylab("Percentage of isolates with factor") +
+  scale_y_continuous(labels = scales::percent_format(scale = 1))+
+  facet_wrap(~Subspecies, ncol=1)+
+  theme_bw()+
+  theme(
+    strip.text = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1)   # rotate labels for clarity
+  )
+ggsave("Virulence_factor_percent_facet.png",plot = last_plot())
+```
