@@ -16,7 +16,7 @@ library(ggalluvial)
 
 
 Steps for merging the data and getting a simple graphical representation using a bar plot
-```{r cars}
+```{r abricate}
 #Step 1: read the source files, in this case abricate.tsv is the output from running abricate on the dataset and subspecies_clades.csv is the dataset collated into inferred subspecies
 abricate <- read.delim("abricate.tsv")
 metadata <- read.csv("subspecies_clades.csv")
