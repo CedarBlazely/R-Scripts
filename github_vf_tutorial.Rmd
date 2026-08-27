@@ -1,8 +1,10 @@
 ---
 title: "Presenting_ABRicateVF_results"
-output: html_document
-date: "2025-10-01"
 author: "Cedar_Blazely"
+date: "2025-10-01"
+output:
+  html_document: default
+  pdf_document: default
 ---
 
 ```{r setup, include=FALSE}
@@ -11,7 +13,6 @@ library(dplyr)
 library(ggplot2)
 library(tidyverse)
 library(ggrepel)
-library(ggalluvial)
 ```
 
 
