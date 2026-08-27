@@ -1,0 +1,124 @@
+---
+title: "Generating_alluvial_plots"
+output: html_document
+date: "2025-10-01"
+author: "Cedar_Blazely"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(ggalluvial)
+library(tidyverse)
+```
+
+Generate alluvial plots from COG (cluster of orthologous genes) category designations for each gene present in the respective pangenomes
+
+```{r}
+#Step 1: read the source data, in this case COG_other_SDSE_distinct.tsv which has a column with each gene, a column with each COG letter designation for those genes, and a column for designating the genes presence in both SDSE and non-SDSE
+df<- read.delim("COG_other_SDSE_distinct.tsv")%>%
+   select(1,9,10:19)
+
+#Step 2: convert the data into a long format for representation in the alluvial plot
+df_long <- df %>%
+   pivot_longer(
+     c(3:10),  # all presence columns
+     names_to = "Subspecies_Genome",
+     values_to = "Presence"
+   ) %>%
+   filter(Presence == 1) %>%  # keep only present genes
+   separate(Subspecies_Genome, into = c("Subspecies", "GenomeType"), sep = "_") %>%
+   mutate(Subspecies = gsub("Subspecies_", "", Subspecies))  # clean names
+
+#Step 3: group the genes by COG  designation
+df_summary <- df_long %>%
+   group_by(Subspecies, GenomeType, COG_category) %>%
+   summarise(Count = n(), .groups = "drop")
+df$COG_category <- gsub("-","",df$COG_category)
+df$COG_category <- ifelse(is.na(df$COG_category), "", df$COG)
+
+#Step 4: create a function to remove duplicates
+remove_duplicates <- function(x) {
+   paste0(unique(str_split(x, "")[[1]]), collapse = "")
+ }
+ 
+#Step 5: apply function to COG category column and for genes with multiple designations remove all but the first
+df$COG_category <- sapply(df$COG_category, remove_duplicates)
+df_singleCOG <- df %>%
+   mutate(COG_category = str_split(COG_category, ""))%>% # split into characters
+   unnest(COG_category, keep_empty = TRUE)  
+
+#Step 6: create data frames for splitting into SDSE and other groups 
+sdse_long <- df_singleCOG %>%
+   pivot_longer(cols = c(SDSE_core, SDSE_accessory),
+                names_to = "SDSE_Genome",
+                values_to = "Presence") %>%
+   filter(Presence == 1) %>%
+   select(Gene, COG_category, SDSE_Genome)
+other_long <- df_singleCOG %>%
+   pivot_longer(cols = c(Other_core, Other_accessory),
+                names_to = "Other_Genome",
+               values_to = "Presence") %>%
+  filter(Presence == 1) %>%
+   select(Gene, Other_Genome)
+
+#Step 7: combine the SDSE and other groups into one data frame and rename COG letters as capital versions for aesthetics 
+ alluvial_df <- merge(sdse_long, other_long, all = TRUE,by.x = "Gene", by.y = "Gene")
+ alluvial_df <- distinct(alluvial_df, Gene, .keep_all = TRUE)
+ freq1 <- as.data.frame(table(alluvial_df$Gene))
+ write.table(alluvial_df, file = "alluvial_COG_distinct.tsv", sep = "\t", row.names = FALSE)
+ alluvial_df <- alluvial_df %>%
+   mutate(SDSE_Genome = recode(SDSE_Genome,
+                              "SDSE_core" = "SDSE Core",
+                              "SDSE_accessory" = "SDSE Accessory"),
+          Other_Genome = recode(Other_Genome,
+                         "Other_core" = "Other Core",
+                         "Other_accessory" = "Other Accessory"))
+ alluvial_df$COG_category[is.na(alluvial_df$COG_category.x)] <- "p"
+ alluvial_df$COG_category <- gsub("p","NA",alluvial_df$COG_category)
+ alluvial_df$COG_category <- gsub("c","C",alluvial_df$COG_category)
+ alluvial_df$COG_category <- gsub("m","M",alluvial_df$COG_category)
+ alluvial_df$COG_category <- gsub("s","S",alluvial_df$COG_category)
+
+ #Step 8: plot the organised data using the alluvial library and save the plot
+ggplot(alluvial_df,
+       aes(axis1 = SDSE_Genome, axis2 = COG_category, axis3 = Other_Genome, y = 1, fill = COG_category)) +  
+  geom_stratum()+
+  geom_alluvium()+
+  geom_text(stat = "stratum",
+            aes(label = paste("   ", after_stat(stratum), "\n   ", after_stat(count))),
+            size = 3)+
+  scale_x_discrete(limits = c("SDSE", "COG", "Other")) +
+  labs(y = "Genes", x = "")+
+  scale_fill_discrete(name = "COG Category", labels=c("C"="Cellular processing and signalling","M"="Metabolism","S"="Information storage and processing","NA"="Not annotated"))+
+  theme_bw()
+ggsave("cog_alluvial_numbers_distinct.png", plot = last_plot())
+
+#Step 9: split the genes into core and accessory pangenome designations for the SDSE and other groups
+df_mergedcore <- alluvial_df %>%
+  mutate(Combined = case_when(
+    SDSE_Genome == "SDSE Core" & Other_Genome == "Other Core" ~ "Core in both",
+    SDSE_Genome == "SDSE Accessory" & Other_Genome == "Other Accessory" ~ "Accessory in both",
+    TRUE ~ "Mixed"
+  ))
+df_mergedcore <- distinct(df_mergedcore,Gene,.keep_all = TRUE)
+
+#Step 10: plot the shifted grouping
+ggplot(df_mergedcore,
+       aes(axis1 = SDSE_Genome, axis2 = Combined, axis3 = Other_Genome,
+           y = 1, fill = Combined)) +
+  geom_alluvium() +
+  geom_stratum() +
+  labs(y = "Genes", x = "")+
+    geom_text(stat = "stratum",
+            aes(label = paste("   ", after_stat(stratum), "\n   ", after_stat(count))),
+            size = 3)+
+  scale_x_discrete(limits = c("SDSE", "Combined", "Other"))+
+  theme_bw()
+ggsave("pan_alluvial_numbers_distinct.png", plot = last_plot())
+
+```
+
+
+
+
